@@ -4,7 +4,7 @@ import {useRouter} from 'next/navigation';
 import {supabase} from './supabase';
 import {loadTeam} from './team-directory';
 export type Status='todo'|'in_progress'|'blocked'|'done';
-export type Task={tags?:string[];id:string;organization_id:string;title:string;description:string|null;created_at:string;updated_at:string;status:Status;priority:string;assigned_to:string|null;created_by:string|null;start_date:string|null;due_date:string|null;estimated_hours:number;actual_hours:number;progress_percent?:number;source_key?:string|null;source_phase?:string|null;source_owner_label?:string|null};
+export type Task={former_assignee_name?:string|null;tags?:string[];id:string;organization_id:string;title:string;description:string|null;created_at:string;updated_at:string;status:Status;priority:string;assigned_to:string|null;created_by:string|null;start_date:string|null;due_date:string|null;estimated_hours:number;actual_hours:number;progress_percent?:number;source_key?:string|null;source_phase?:string|null;source_owner_label?:string|null};
 export type OrgSettings={plan_start_date:string;plan_duration_days:number};
 export type Member={avatar_path?:string|null;user_id:string;role:string;weekly_capacity_hours:number;display_name:string};
 export const STATUSES:{value:Status;label:string;color:string}[]=[{value:'todo',label:'Pendiente',color:'#94a3b8'},{value:'in_progress',label:'En curso',color:'#2563eb'},{value:'blocked',label:'Bloqueada',color:'#dc7135'},{value:'done',label:'Completada',color:'#14866d'}];
@@ -14,7 +14,7 @@ export function useWorkspace(){const router=useRouter();const client=useMemo(()=
  useEffect(()=>{let cancelled=false;(async()=>{const {data:{user}}=await client.auth.getUser();if(!user){router.replace('/login');return;}if(cancelled)return;setUserId(user.id);const {data,error}=await client.from('organization_members').select('organization_id').eq('user_id',user.id).limit(1).maybeSingle();if(error||!data){setError(error?.message||'No perteneces a ninguna organización.');setLoading(false);return;}setOrg(data.organization_id);await refresh(data.organization_id);await refreshMembers(data.organization_id);if(!cancelled)setLoading(false);})();return()=>{cancelled=true};},[client,router,refresh,refreshMembers]);
  const refreshSettings=useCallback(async(orgId?:string)=>{const id=orgId||org;if(!id)return;const {data,error}=await client.from('organization_settings').select('plan_start_date,plan_duration_days').eq('organization_id',id).maybeSingle();if(error)setError(error.message);else if(data)setSettings(data as OrgSettings);},[client,org]);
  useEffect(()=>{if(org)void refreshSettings(org);},[org,refreshSettings]);
- const name=(id:string|null)=>id?members.find(m=>m.user_id===id)?.display_name||'Miembro del equipo':'Sin asignar';
+ const name=(id:string|null)=>id?members.find(m=>m.user_id===id)?.display_name||tasks.find(t=>t.assigned_to===id&&t.former_assignee_name)?.former_assignee_name||'Miembro del equipo':'Sin asignar';
  return {client,org,userId,settings,refreshSettings,members,tasks,setTasks,error,setError,loading,refresh,refreshMembers,name,isAdmin:members.some(m=>m.user_id===userId&&m.role==='admin')};}
 export const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const dateLabel=(s:string|null)=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('es-ES'):'Sin fecha';

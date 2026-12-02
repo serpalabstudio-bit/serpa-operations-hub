@@ -1,0 +1,5 @@
+# V26.2 — Baja con transferencia
+Aplicar 012 (permisos de invitación, repetible) y 013 en SQL Editor antes de desplegar. La antigua RPC de baja queda revocada; clientes antiguos no podrán retirar socios hasta actualizar.
+La nueva RPC verifica administrador, destinatario confirmado, organización y ejecuta transferencia de pendientes/en curso/bloqueadas, conserva asignación de completadas y nombre histórico, elimina membresía y registra auditoría en una transacción. No elimina Auth ni horas históricas. Las tareas históricas no pueden reabrirse o cambiar de responsable mediante el cliente actual. No cambia SMTP.
+Pendiente: recuperación/reenvío de invitaciones, reactivación, estados de socios y pruebas integrales. No se ha desplegado ni ejecutado SQL en producción.
+Prueba con un socio de test: crear tareas de los cuatro estados, retirar con destino confirmado, verificar tareas, horas, auditoría y acceso denegado al retirado; comprobar rechazo de destino no confirmado y de usuario no administrador. No probar con socios reales sin autorización.

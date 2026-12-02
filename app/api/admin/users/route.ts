@@ -51,14 +51,39 @@ export async function POST(request:NextRequest){
   if(body.action==='invite'){
    if(!validEmail)return fail('Introduce un correo válido.');
    if(!validName(firstName)||!validName(lastName))return fail('Indica nombre y apellidos (máximo 100 caracteres cada uno).');
-   const role='partner';
-   const {data,error}=await admin.auth.admin.inviteUserByEmail(email,{data:{first_name:firstName,last_name:lastName,full_name:`${firstName} ${lastName}`},redirectTo:new URL('/reset-password',request.nextUrl.origin).toString()});
-   if(error)return fail(error.message);
-   if(!data.user)return fail('No se ha podido crear la invitación.');
-   const {error:memberError}=await admin.from('organization_members').insert({organization_id:org,user_id:data.user.id,role,weekly_capacity_hours:5});
-   if(memberError)return fail('La invitación se ha enviado, pero no se pudo añadir a la organización: '+memberError.message);
-   const {error:profileError}=await admin.from('profiles').upsert({id:data.user.id,display_name:`${firstName} ${lastName}`},{onConflict:'id'});
-   if(profileError)return fail('La invitación se ha enviado y el usuario está añadido, pero no se pudo guardar su nombre: '+profileError.message);
+   // Auth accounts survive removal; membership, not Auth existence, determines duplication.
+   let existing: {id:string;email?:string;email_confirmed_at?:string}|undefined;
+   for(let page=1;;page++){
+    const {data,error}=await admin.auth.admin.listUsers({page,perPage:200});
+    if(error)return fail(error.message);
+    existing=data.users.find(u=>u.email?.trim().toLowerCase()===email);
+    if(existing||data.users.length<200)break;
+   }
+   if(existing){
+    const {data:membership,error}=await admin.from('organization_members').select('user_id').eq('organization_id',org).eq('user_id',existing.id).maybeSingle();
+    if(error)return fail(error.message);
+    if(membership)return fail('Este correo ya pertenece al equipo.',409);
+   }
+   const redirectTo=new URL('/reset-password',request.nextUrl.origin).toString();
+   let userId=existing?.id;
+   if(!userId){
+    const {data,error}=await admin.auth.admin.inviteUserByEmail(email,{data:{first_name:firstName,last_name:lastName,full_name:`${firstName} ${lastName}`},redirectTo});
+    if(error)return fail(error.message);
+    if(!data.user)return fail('No se ha podido crear la invitación.');
+    userId=data.user.id;
+   }
+   // Do not overwrite an existing account's global profile or credentials.
+   if(!existing){
+    const {error}=await admin.from('profiles').upsert({id:userId,display_name:`${firstName} ${lastName}`},{onConflict:'id'});
+    if(error)return fail('Usuario creado en Auth, pero no se pudo guardar su perfil: '+error.message);
+   }
+   const {error:memberError}=await admin.from('organization_members').insert({organization_id:org,user_id:userId,role:'partner',weekly_capacity_hours:5});
+   if(memberError)return fail('No se pudo añadir a la organización: '+memberError.message);
+   if(existing){
+    const auth=createClient(url,publicKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {error}=await auth.auth.resetPasswordForEmail(email,{redirectTo});
+    return NextResponse.json({message:error?'Socio reincorporado. No se pudo solicitar el correo de recuperación: '+error.message:'Socio reincorporado. Puede usar su cuenta anterior; se ha solicitado un correo para restablecer la contraseña.'});
+   }
    return NextResponse.json({message:'Invitación enviada. El usuario se ha incorporado al equipo.'});
   }
   if(!body.userId)return fail('Falta el usuario.');

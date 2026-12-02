@@ -77,12 +77,13 @@ export async function POST(request:NextRequest){
     const {error}=await admin.from('profiles').upsert({id:userId,display_name:`${firstName} ${lastName}`},{onConflict:'id'});
     if(error)return fail('Usuario creado en Auth, pero no se pudo guardar su perfil: '+error.message);
    }
-   const {error:memberError}=await admin.from('organization_members').insert({organization_id:org,user_id:userId,role:'partner',weekly_capacity_hours:5});
+   const {data:restored,error:memberError}=await admin.rpc('add_member_and_restore',{p_org:org,p_user:userId});
    if(memberError)return fail('No se pudo añadir a la organización: '+memberError.message);
    if(existing){
+    const restoredMessage=` Se han recuperado ${restored ?? 0} tareas sin responsable.`;
     const auth=createClient(url,publicKey,{auth:{persistSession:false,autoRefreshToken:false}});
     const {error}=await auth.auth.resetPasswordForEmail(email,{redirectTo});
-    return NextResponse.json({message:error?'Socio reincorporado. No se pudo solicitar el correo de recuperación: '+error.message:'Socio reincorporado. Puede usar su cuenta anterior; se ha solicitado un correo para restablecer la contraseña.'});
+    return NextResponse.json({message:error?'Socio reincorporado.'+restoredMessage+' No se pudo solicitar el correo de recuperación: '+error.message:'Socio reincorporado.'+restoredMessage+' Puede usar su cuenta anterior; se ha solicitado un correo para restablecer la contraseña.'});
    }
    return NextResponse.json({message:'Invitación enviada. El usuario se ha incorporado al equipo.'});
   }
